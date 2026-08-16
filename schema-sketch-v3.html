@@ -1,0 +1,1779 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>esboço de schema</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.28.1/cytoscape.min.js"></script>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --panel-alt:#1b1f28; --panel-raised:#20242e;
+    --border:#262b36; --text:#e6e8ec; --text-dim:#818a9b; --text-faint:#4b5262;
+    --accent:#6fd7c5; --accent-soft:rgba(111,215,197,.14); --accent-strong:#8fe6d6;
+    --warn:#e2976b; --warn-soft:rgba(226,151,107,.12);
+    --mono:'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    --sans:'Inter', system-ui, -apple-system, sans-serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;margin:0;}
+  body{background:var(--bg); color:var(--text); font-family:var(--sans); display:flex; flex-direction:column; overflow:hidden;}
+  @media (prefers-reduced-motion: reduce){ *{animation-duration:.001ms !important; transition-duration:.001ms !important;} }
+
+  header{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:10px 16px; border-bottom:1px solid var(--border); background:var(--panel);
+    flex-shrink:0; gap:12px; flex-wrap:wrap;
+  }
+  .brand{display:flex; align-items:center; gap:8px; font-family:var(--mono); font-size:12.5px; color:var(--text-dim); white-space:nowrap;}
+  .brand b{color:var(--text); font-weight:600;}
+  .brand .arrow{color:var(--accent);}
+  .toolbar{display:flex; gap:8px; align-items:center; flex-wrap:wrap;}
+  button.tbtn{
+    font-family:var(--sans); font-size:12.5px; font-weight:500;
+    background:var(--panel-alt); color:var(--text); border:1px solid var(--border);
+    border-radius:6px; padding:7px 12px; cursor:pointer; transition:border-color .15s, color .15s;
+    white-space:nowrap;
+  }
+  button.tbtn:hover{border-color:var(--accent); color:var(--accent-strong);}
+  button.tbtn.primary{background:var(--accent); color:#0b0f14; border-color:var(--accent); font-weight:600;}
+  button.tbtn.primary:hover{filter:brightness(1.06); color:#0b0f14;}
+  button.tbtn:disabled{opacity:.4; cursor:not-allowed;}
+  button.tbtn:disabled:hover{border-color:var(--border); color:var(--text);}
+
+  body.read-only .icon-btn, body.read-only .add-btn, body.read-only #add-entity-btn, body.read-only .style-row{ display:none !important; }
+  body.read-only .rel-arrow{ pointer-events:none; }
+
+  main{flex:1; display:flex; min-height:0;}
+  @media (max-width:820px){ main{flex-direction:column;} }
+
+  #entities-pane{
+    width:48%; border-right:1px solid var(--border); background:var(--panel);
+    display:flex; flex-direction:column; min-width:0;
+  }
+  @media (max-width:820px){ #entities-pane{width:100%; height:58%; border-right:none; border-bottom:1px solid var(--border);} #graph-pane{height:42%;} }
+
+  #pane-resizer{
+    flex-shrink:0; width:5px; background:var(--border); cursor:col-resize;
+    position:relative; transition:background .15s;
+  }
+  #pane-resizer:hover, #pane-resizer.dragging{ background:var(--accent); }
+  #pane-resizer::after{
+    content:''; position:absolute; top:0; bottom:0; left:-3px; right:-3px;
+  }
+  @media (max-width:820px){ #pane-resizer{ width:100%; height:5px; cursor:row-resize; } #pane-resizer::after{ left:0; right:0; top:-3px; bottom:-3px; } }
+
+  #graph-pane{
+    flex:1; position:relative; min-width:0; min-height:0;
+    background:
+      radial-gradient(circle at 1px 1px, #1c2029 1.4px, transparent 1.4px) 0 0/22px 22px,
+      var(--bg);
+  }
+
+  .scroll-thin{ scrollbar-width:thin; scrollbar-color:transparent transparent; }
+  .scroll-thin:hover{ scrollbar-color:var(--border) transparent; }
+  .scroll-thin::-webkit-scrollbar{ width:8px; height:8px; }
+  .scroll-thin::-webkit-scrollbar-track{ background:transparent; }
+  .scroll-thin::-webkit-scrollbar-thumb{ background:transparent; border-radius:8px; }
+  .scroll-thin:hover::-webkit-scrollbar-thumb{ background:var(--border); }
+  .scroll-thin::-webkit-scrollbar-thumb:hover{ background:var(--text-faint); }
+
+  .pane-label{
+    font-family:var(--mono); font-size:10.5px; letter-spacing:.08em; text-transform:uppercase;
+    color:var(--text-faint); padding:9px 14px 7px; border-bottom:1px solid var(--border);
+    flex-shrink:0; display:flex; justify-content:space-between; align-items:center;
+  }
+
+  #entity-list{flex:1; overflow-y:auto; padding:12px; display:flex; flex-direction:column; gap:10px;}
+
+  .card{background:var(--panel-alt); border:1px solid var(--border); border-radius:10px; transition:border-color .3s, box-shadow .3s;}
+  .card.implicit{border-style:dashed; border-color:#4d4536;}
+  .card.pulse{border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft);}
+
+  .card-header{display:flex; align-items:center; gap:8px; padding:10px 12px; cursor:pointer;}
+  .chevron{width:14px; height:14px; flex-shrink:0; color:var(--text-faint); transition:transform .18s; display:flex; align-items:center; justify-content:center;}
+  .card.collapsed .chevron{transform:rotate(-90deg);}
+  .card-name{font-family:var(--mono); font-size:13.5px; font-weight:600; color:var(--text); background:transparent; border:none; outline:none; flex:1; min-width:0; border-bottom:1px solid transparent; padding:2px 0;}
+  .card-name:focus{border-bottom:1px solid var(--accent);}
+  .card-name.invalid{border-bottom:1px solid var(--warn); color:var(--warn);}
+  .shake{animation:shakeX 350ms ease;}
+  @keyframes shakeX{ 10%,90%{transform:translateX(-1px);} 20%,80%{transform:translateX(2px);} 30%,50%,70%{transform:translateX(-3px);} 40%,60%{transform:translateX(3px);} }
+  .type-input{font-family:var(--sans); font-size:11px; background:var(--panel-raised); border:1px solid var(--border); color:var(--text-dim); border-radius:5px; padding:4px 7px; width:100px; outline:none;}
+  .type-input:focus{border-color:var(--accent); color:var(--text);}
+  .header-swatch{width:11px; height:11px; border-radius:3px; flex-shrink:0; border:1px solid rgba(255,255,255,.15);}
+  .style-row{display:flex; align-items:center; gap:8px; margin:0 0 12px;}
+  .color-swatch{-webkit-appearance:none; appearance:none; width:22px; height:22px; flex-shrink:0; border:1px solid var(--border); border-radius:5px; padding:0; background:none; cursor:pointer;}
+  .color-swatch::-webkit-color-swatch-wrapper{padding:0;}
+  .color-swatch::-webkit-color-swatch{border:none; border-radius:4px;}
+  .color-reset{font-family:var(--sans); background:var(--panel-raised); border:1px solid var(--border); color:var(--text-dim); cursor:pointer; font-size:10.5px; padding:4px 8px; border-radius:5px; flex-shrink:0;}
+  .color-reset:hover{color:var(--accent); border-color:var(--accent);}
+  .entity-group-select{font-family:var(--sans); font-size:11.5px; background:var(--panel-raised); border:1px solid var(--border); color:var(--text); border-radius:5px; padding:5px 7px; outline:none; min-width:0; flex:1;}
+  .entity-group-select:focus{border-color:var(--accent);}
+
+  .group-node{margin-bottom:8px;}
+  .group-header{display:flex; align-items:center; gap:8px; padding:7px 10px; cursor:pointer; border-radius:7px; background:var(--panel-alt); border:1px solid var(--border); transition:border-color .15s;}
+  .group-header:hover{border-color:var(--accent);}
+  .group-header .chevron{width:12px; height:12px; flex-shrink:0; color:var(--text-faint); transition:transform .18s; display:flex; align-items:center; justify-content:center;}
+  .group-header.collapsed .chevron{transform:rotate(-90deg);}
+  .group-name, .group-name-label{font-family:var(--mono); font-size:12.5px; font-weight:600; color:var(--text); flex:1; min-width:0; background:transparent; border:none; outline:none; border-bottom:1px solid transparent; padding:1px 0;}
+  .group-name:focus{border-bottom:1px solid var(--accent);}
+  .group-name-label{color:var(--text-dim); cursor:default;}
+  .group-summary{font-family:var(--mono); font-size:10px; color:var(--text-faint); white-space:nowrap;}
+  .group-body{padding:8px 0 0 16px; margin:8px 0 0 8px; display:flex; flex-direction:column; gap:8px; border-left:1px dashed var(--border);}
+  .geral-node .group-header{background:transparent; border-style:dashed;}
+  .card-summary{font-family:var(--mono); font-size:11px; color:var(--text-faint); white-space:nowrap;}
+  .icon-btn{background:none; border:none; color:var(--text-faint); cursor:pointer; font-size:15px; line-height:1; padding:2px 4px; border-radius:4px; flex-shrink:0;}
+  .icon-btn:hover{color:var(--warn); background:var(--warn-soft);}
+
+  .card-body{padding:2px 14px 14px 34px;}
+  .card.collapsed .card-body{display:none;}
+
+  .field-group-label{font-family:var(--mono); font-size:9.5px; letter-spacing:.08em; text-transform:uppercase; color:var(--text-faint); margin:10px 0 6px;}
+  .row{display:flex; gap:6px; align-items:center; margin-bottom:6px;}
+  .row input, .row select{font-family:var(--sans); font-size:12.5px; background:var(--panel-raised); border:1px solid var(--border); color:var(--text); border-radius:5px; padding:6px 8px; outline:none; min-width:0;}
+  .row input:focus, .row select:focus{border-color:var(--accent);}
+  .attr-name{flex:1.1;}
+  .attr-type{width:92px; flex-shrink:0;}
+  .attr-value{flex:1; color:var(--text-dim) !important;}
+  .attr-value:focus{color:var(--text) !important;}
+  .rel-arrow{font-family:var(--mono); color:var(--accent); font-size:12.5px; font-weight:600; flex-shrink:0; background:var(--panel-raised); border:1px solid var(--border); cursor:pointer; padding:5px 4px; border-radius:5px; width:28px;}
+  .rel-arrow:hover{border-color:var(--accent);}
+  .rel-target{flex:1;}
+  .rel-label{flex:1;}
+  .row.relation-flash{animation:rowFlash 900ms ease-out;}
+  @keyframes rowFlash{ 0%{background:var(--accent-soft); border-radius:6px;} 100%{background:transparent;} }
+  .add-btn{font-family:var(--sans); font-size:11.5px; color:var(--accent); background:none; border:1px dashed var(--border); border-radius:6px; padding:5px 10px; cursor:pointer; margin-top:2px;}
+  .add-btn:hover{border-color:var(--accent);}
+  .add-btn.small{font-size:10.5px; padding:4px 8px;}
+
+  .rel-block{margin-bottom:6px;}
+  .attrs-badge{
+    font-family:var(--mono); font-size:10px; flex-shrink:0; border:1px solid var(--border);
+    background:var(--panel-raised); color:var(--text-faint); border-radius:10px; padding:3px 7px; cursor:pointer;
+  }
+  .attrs-badge.has-attrs{color:var(--accent); border-color:var(--accent);}
+  .rel-attrs{
+    display:none; margin:4px 0 0 20px; padding-left:10px; border-left:2px solid var(--border);
+  }
+  .rel-attrs.open{display:block;}
+
+  #add-entity-btn{align-self:flex-start; margin:0 12px 12px;}
+
+  #preview-wrap{flex-shrink:0; border-top:1px solid var(--border); background:var(--panel);}
+  .preview-head{display:flex; align-items:center; justify-content:space-between; padding:8px 14px 0;}
+  .preview-tabs{display:flex; gap:4px;}
+  .tab{
+    font-family:var(--mono); font-size:10.5px; letter-spacing:.04em; background:none; border:1px solid transparent;
+    color:var(--text-faint); padding:5px 10px; border-radius:6px 6px 0 0; cursor:pointer;
+  }
+  .tab.active{color:var(--accent); border-color:var(--border); border-bottom-color:var(--panel);}
+  #preview-toggle{background:none; border:none; color:var(--text-dim); font-size:13px; cursor:pointer; padding:4px;}
+  #preview-body{display:none; max-height:190px; overflow:auto; padding:0 14px 12px; border-top:1px solid var(--border); margin-top:6px;}
+  #preview-body.open{display:block;}
+  #preview-text{font-family:var(--mono); font-size:11.3px; line-height:1.6; color:var(--text-dim); white-space:pre; margin:10px 0 0;}
+  #copy-btn{margin-top:8px;}
+
+  #cy{width:100%; height:100%;}
+  .empty-hint{position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); text-align:center; color:var(--text-faint); font-family:var(--mono); font-size:12.5px; pointer-events:none; line-height:1.7;}
+
+  #color-legend{
+    position:absolute; bottom:14px; left:14px; background:rgba(23,26,33,.92); border:1px solid var(--border);
+    border-radius:8px; padding:8px 10px; font-family:var(--mono); font-size:10.5px; color:var(--text-dim);
+    max-width:220px; max-height:40%; overflow-y:auto; pointer-events:none; backdrop-filter:blur(2px);
+  }
+  #color-legend:empty{display:none;}
+  .legend-item{display:flex; align-items:center; gap:7px; padding:2px 0;}
+  .legend-swatch{width:10px; height:10px; border-radius:3px; flex-shrink:0; border:1px solid rgba(255,255,255,.12);}
+
+  #edge-editor{
+    display:none; position:absolute; z-index:20; transform:translate(-50%,-100%);
+    background:var(--panel-raised); border:1px solid var(--accent); border-radius:8px;
+    padding:8px; gap:6px; box-shadow:0 6px 20px rgba(0,0,0,.4); align-items:center;
+    margin-top:-10px;
+  }
+  #edge-editor.open{display:flex;}
+  #edge-editor .rel-arrow{margin:0;}
+  #edge-editor input.rel-label{
+    font-family:var(--sans); font-size:12px; background:var(--panel); border:1px solid var(--border);
+    color:var(--text); border-radius:5px; padding:6px 8px; outline:none; width:130px;
+  }
+  #edge-editor input.rel-label:focus{border-color:var(--accent);}
+  #edge-editor .icon-btn{font-size:14px;}
+
+  #graph-hint{
+    font-family:var(--mono); font-size:9.5px; color:var(--text-faint); cursor:help;
+    border:1px solid var(--border); border-radius:50%; width:15px; height:15px; line-height:14px;
+    text-align:center; flex-shrink:0;
+  }
+  #graph-hint:hover{color:var(--accent); border-color:var(--accent);}
+
+  datalist{display:none;}
+
+  #confirm-modal{
+    display:none; position:fixed; inset:0; z-index:100; background:rgba(11,15,20,.6);
+    align-items:center; justify-content:center;
+  }
+  #confirm-modal.open{ display:flex; }
+  .confirm-box{
+    background:var(--panel-raised); border:1px solid var(--border); border-radius:10px;
+    padding:20px; width:min(360px, calc(100% - 32px)); box-shadow:0 12px 40px rgba(0,0,0,.5);
+  }
+  .confirm-message{ font-family:var(--sans); font-size:13.5px; color:var(--text); line-height:1.5; margin-bottom:18px; white-space:pre-line; }
+  .confirm-actions{ display:flex; justify-content:flex-end; gap:8px; }
+  button.tbtn.danger{ background:var(--warn); border-color:var(--warn); color:#2a1206; font-weight:600; }
+  button.tbtn.danger:hover{ filter:brightness(1.08); color:#2a1206; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand"><b>blocos</b><span class="arrow">→ view →</span><b>grafo</b></div>
+  <div class="toolbar">
+    <button class="tbtn" id="btn-undo" title="desfazer (Ctrl+Z)">↶</button>
+    <button class="tbtn" id="btn-redo" title="refazer (Ctrl+Shift+Z)">↷</button>
+    <button class="tbtn" id="btn-expand-all">expandir tudo</button>
+    <button class="tbtn" id="btn-collapse-all">recolher tudo</button>
+    <button class="tbtn" id="btn-layout">reorganizar</button>
+    <button class="tbtn" id="btn-layer-layout" title="organiza os nós em faixas horizontais por tipo">camadas</button>
+    <button class="tbtn" id="btn-new-group" title="cria um novo grupo de organização">+ grupo</button>
+    <button class="tbtn" id="btn-save" title="salvar grafo em arquivo .json (Ctrl+S)">salvar</button>
+    <button class="tbtn" id="btn-load" title="carregar grafo de um arquivo .json">carregar</button>
+    <button class="tbtn" id="btn-import-cypher" title="importar grafo a partir de um arquivo .cypher/.cql — reconhece CREATE (var:Label {props}) e CREATE (a)-[:TIPO]->(b), melhor esforço">importar cypher</button>
+    <button class="tbtn" id="btn-readonly" title="alterna entre editar e somente leitura — útil para compartilhar/apresentar">🔒 modo leitura</button>
+    <input type="file" id="load-input" accept="application/json,.json" style="display:none">
+    <input type="file" id="import-cypher-input" accept=".cypher,.cql,.cyp,.txt,text/plain" style="display:none">
+  </div>
+</header>
+
+<main>
+  <section id="entities-pane">
+    <div class="pane-label"><span>entidades</span><span id="counts">0 entidades</span></div>
+    <div id="entity-list" class="scroll-thin"></div>
+    <button class="tbtn primary" id="add-entity-btn">+ nova entidade</button>
+
+    <div id="preview-wrap">
+      <div class="preview-head">
+        <div class="preview-tabs">
+          <button class="tab active" data-tab="notacao">notação</button>
+          <button class="tab" data-tab="cypher">cypher</button>
+        </div>
+        <button id="preview-toggle">▸ ver texto</button>
+      </div>
+      <div id="preview-body" class="scroll-thin">
+        <pre id="preview-text"></pre>
+        <button class="tbtn" id="copy-btn">copiar</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="pane-resizer" title="arraste para redimensionar"></div>
+
+  <section id="graph-pane">
+    <div class="pane-label">
+      <span style="display:flex; align-items:center; gap:6px;">visão derivada
+        <span id="graph-hint" title="clique num nó: expandir/focar · clique numa seta: editar a relação · botão direito e arraste de um nó a outro: criar relação · arraste normal: mover">?</span>
+      </span>
+      <span id="graph-status" style="color:var(--accent)">sincronizado</span>
+    </div>
+    <div id="cy"></div>
+    <div class="empty-hint" id="empty-hint">nenhuma entidade ainda —<br>clique em "+ nova entidade"</div>
+    <div id="color-legend" class="scroll-thin"></div>
+    <div id="edge-editor"></div>
+  </section>
+</main>
+
+<datalist id="type-options">
+  <option value="uuid"></option><option value="string"></option><option value="number"></option>
+  <option value="boolean"></option><option value="date"></option><option value="datetime"></option>
+  <option value="text"></option><option value="json"></option>
+</datalist>
+<datalist id="kind-options">
+  <option value="Entity"></option><option value="ValueObject"></option><option value="Enum"></option><option value="Aggregate"></option>
+</datalist>
+
+<div id="confirm-modal">
+  <div class="confirm-box">
+    <div class="confirm-message" id="confirm-message"></div>
+    <div class="confirm-actions">
+      <button class="tbtn" id="confirm-cancel">cancelar</button>
+      <button class="tbtn danger" id="confirm-ok">remover</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  let uidCounter = 1;
+  const uid = () => 'id' + (uidCounter++);
+
+  const DIRECTIONS = ['forward','backward','both','none'];
+  const DIRECTION_SYMBOL = {forward:'→', backward:'←', both:'↔', none:'—'};
+  function nextDirection(dir){ return DIRECTIONS[(DIRECTIONS.indexOf(dir)+1) % DIRECTIONS.length]; }
+
+  function mkAttr(name, type, value){ return {id:uid(), name, type, value: value||''}; }
+  function mkRel(target, label, attributes, direction){ return {id:uid(), target, label, direction: direction||'forward', attrsOpen:false, attributes: attributes||[]}; }
+  function mkEntity(name, kind, collapsed, attributes, relations){
+    return {id:uid(), name, kind, color:'', collapsed:!!collapsed, implicit:false, groupId:null, attributes:attributes||[], relations:relations||[]};
+  }
+
+  function mkGroup(name, parentId){
+    return {id:uid(), name, parentId: parentId || null, collapsed:false};
+  }
+
+  let entities = [
+    mkEntity('Usuario', 'Entity', false, [
+      mkAttr('id','uuid',''), mkAttr('nome','string','Ana'), mkAttr('email','string','ana@exemplo.com')
+    ], [
+      mkRel('Pedido','cria')
+    ]),
+    mkEntity('Pedido', 'Entity', false, [
+      mkAttr('id','uuid',''), mkAttr('total','number','249.90')
+    ], [
+      mkRel('Produto','contem', [ mkAttr('quantidade','number','2') ])
+    ]),
+    mkEntity('Produto', 'Entity', true, [
+      mkAttr('id','uuid',''), mkAttr('nome','string','Fone Bluetooth')
+    ], [])
+  ];
+
+  let groups = [];
+  let geralCollapsed = false;
+
+  function uniqueName(base){
+    let n = base, i = 1;
+    while(entities.some(e => e.name === n)){ i++; n = base + i; }
+    return n;
+  }
+
+  function childGroups(parentId){
+    return groups.filter(g => (g.parentId || null) === (parentId || null));
+  }
+  function groupExists(id){
+    return id == null || groups.some(g => g.id === id);
+  }
+  function entitiesInGroup(groupId){
+    if(groupId === null){
+      return entities.filter(e => (e.groupId || null) === null || !groupExists(e.groupId));
+    }
+    return entities.filter(e => e.groupId === groupId);
+  }
+  function flattenGroupsForSelect(){
+    const result = [{ id:'', label:'Geral' }];
+    (function walk(parentId, depth){
+      childGroups(parentId).forEach(g => {
+        result.push({ id:g.id, label:'  '.repeat(depth) + (depth ? '↳ ' : '') + g.name });
+        walk(g.id, depth + 1);
+      });
+    })(null, 0);
+    return result;
+  }
+
+  const listEl = document.getElementById('entity-list');
+  const countsEl = document.getElementById('counts');
+  let pulseEntityId = null;
+  let pulseRelationId = null;
+  let activeTab = 'notacao';
+  let lastUsedColor = '';
+  let readOnly = false;
+  let history = [];
+  let historyIndex = -1;
+  let applyingHistory = false;
+
+  function validateEntityName(name, entity){
+    if(!name) return 'nome não pode ser vazio';
+    if(!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return 'use apenas letras, números e "_", começando com letra ou "_"';
+    if(entities.some(e => e !== entity && e.name === name)) return `já existe uma entidade chamada "${name}"`;
+    return null;
+  }
+
+  function flashInvalid(el, msg){
+    el.title = msg;
+    el.classList.add('invalid', 'shake');
+    setTimeout(() => { el.classList.remove('shake', 'invalid'); el.title = ''; }, 900);
+  }
+
+  function normalizedKey(ents, grps){
+    return JSON.stringify({
+      entities: ents.map(e => ({
+        id:e.id, name:e.name, kind:e.kind, color:e.color, implicit:e.implicit, groupId: e.groupId || null,
+        attributes: e.attributes.map(a => ({id:a.id, name:a.name, type:a.type, value:a.value})),
+        relations: e.relations.map(r => ({id:r.id, target:r.target, label:r.label, direction:r.direction,
+          attributes: r.attributes.map(a => ({id:a.id, name:a.name, type:a.type, value:a.value}))}))
+      })),
+      groups: grps.map(g => ({id:g.id, name:g.name, parentId: g.parentId || null}))
+    });
+  }
+
+  function pushHistorySnapshot(){
+    if(applyingHistory) return;
+    const key = normalizedKey(entities, groups);
+    if(historyIndex >= 0 && history[historyIndex].key === key){
+      history[historyIndex].full = JSON.stringify({ entities, groups });
+      return;
+    }
+    history = history.slice(0, historyIndex + 1);
+    history.push({ full: JSON.stringify({ entities, groups }), key });
+    historyIndex++;
+    if(history.length > 100){ history.shift(); historyIndex--; }
+  }
+
+  function updateUndoRedoButtons(){
+    const undoBtn = document.getElementById('btn-undo');
+    const redoBtn = document.getElementById('btn-redo');
+    if(undoBtn) undoBtn.disabled = historyIndex <= 0;
+    if(redoBtn) redoBtn.disabled = historyIndex >= history.length - 1;
+  }
+
+  function undo(){
+    if(historyIndex <= 0) return;
+    historyIndex--;
+    applyingHistory = true;
+    const snap = JSON.parse(history[historyIndex].full);
+    entities = snap.entities; groups = snap.groups;
+    render();
+    applyingHistory = false;
+  }
+
+  function redo(){
+    if(historyIndex >= history.length - 1) return;
+    historyIndex++;
+    applyingHistory = true;
+    const snap = JSON.parse(history[historyIndex].full);
+    entities = snap.entities; groups = snap.groups;
+    render();
+    applyingHistory = false;
+  }
+
+  function render(){
+    reconcileImplicitEntities();
+    pushHistorySnapshot();
+    countsEl.textContent = `${entities.length} entidade${entities.length===1?'':'s'}`;
+
+    listEl.innerHTML = '';
+    renderEntityTree();
+
+    if(pulseEntityId){
+      const card = listEl.querySelector(`[data-entity-id="${pulseEntityId}"]`);
+      if(card){ card.classList.add('pulse'); setTimeout(() => card.classList.remove('pulse'), 900); }
+      pulseEntityId = null;
+    }
+    if(pulseRelationId){
+      const row = listEl.querySelector(`[data-relation-id="${pulseRelationId}"]`);
+      if(row){ row.classList.add('relation-flash'); row.scrollIntoView({block:'center', behavior:'smooth'}); }
+      pulseRelationId = null;
+    }
+
+    renderPreview();
+    renderGraph();
+    updateUndoRedoButtons();
+    if(editingRelId) repositionEdgeEditor();
+    if(highlightedNodeId){
+      const n = cy.getElementById(highlightedNodeId);
+      if(n.length) applyHighlight(n); else highlightedNodeId = null;
+    }
+  }
+
+  function renderEntityTree(){
+    listEl.appendChild(renderGeralNode());
+    childGroups(null).forEach(g => listEl.appendChild(renderGroupNode(g, 0)));
+  }
+
+  function renderGeralNode(){
+    const wrap = document.createElement('div');
+    wrap.className = 'group-node geral-node';
+    const childEntities = entitiesInGroup(null);
+    const header = document.createElement('div');
+    header.className = 'group-header' + (geralCollapsed ? ' collapsed' : '');
+    header.innerHTML = `
+      <span class="chevron group-chevron">▾</span>
+      <span class="group-name-label">Geral</span>
+      <span class="group-summary">${childEntities.length} entidade${childEntities.length===1?'':'s'}</span>
+    `;
+    header.addEventListener('click', () => { geralCollapsed = !geralCollapsed; render(); });
+    wrap.appendChild(header);
+    if(!geralCollapsed){
+      const body = document.createElement('div');
+      body.className = 'group-body';
+      childEntities.forEach(e => body.appendChild(renderCard(e)));
+      wrap.appendChild(body);
+    }
+    return wrap;
+  }
+
+  function renderGroupNode(group, depth){
+    const wrap = document.createElement('div');
+    wrap.className = 'group-node';
+    const childEntities = entitiesInGroup(group.id);
+    const subGroups = childGroups(group.id);
+    const header = document.createElement('div');
+    header.className = 'group-header' + (group.collapsed ? ' collapsed' : '');
+    header.innerHTML = `
+      <span class="chevron group-chevron">▾</span>
+      <input class="group-name" value="${escapeAttr(group.name)}" spellcheck="false">
+      <span class="group-summary">${childEntities.length + subGroups.length} item${(childEntities.length + subGroups.length)===1?'':'s'}</span>
+      <button class="icon-btn" title="novo subgrupo">📁+</button>
+      <button class="icon-btn" title="remover grupo">✕</button>
+    `;
+    header.addEventListener('click', (ev) => {
+      if(ev.target.closest('.group-name') || ev.target.closest('.icon-btn')) return;
+      group.collapsed = !group.collapsed; render();
+    });
+    const nameInput = header.querySelector('.group-name');
+    nameInput.addEventListener('click', ev => ev.stopPropagation());
+    nameInput.addEventListener('change', () => {
+      if(readOnly) return;
+      const v = nameInput.value.trim();
+      if(!v){ nameInput.value = group.name; return; }
+      group.name = v;
+      render();
+    });
+    const [addSubBtn, delBtn] = header.querySelectorAll('.icon-btn');
+    addSubBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      if(readOnly) return;
+      groups.push(mkGroup('Novo grupo', group.id));
+      group.collapsed = false;
+      render();
+    });
+    delBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      if(readOnly) return;
+      const subCount = subGroups.length, entCount = childEntities.length;
+      const detail = (subCount || entCount) ? `\n\n${entCount} entidade(s) e ${subCount} subgrupo(s) sobem para o grupo pai.` : '';
+      confirmAction(`Remover o grupo "${group.name}"?${detail}`, () => {
+        entities.forEach(e => { if(e.groupId === group.id) e.groupId = group.parentId; });
+        groups.forEach(g => { if(g.parentId === group.id) g.parentId = group.parentId; });
+        groups = groups.filter(g => g.id !== group.id);
+        render();
+      });
+    });
+    wrap.appendChild(header);
+
+    if(!group.collapsed){
+      const body = document.createElement('div');
+      body.className = 'group-body';
+      subGroups.forEach(sg => body.appendChild(renderGroupNode(sg, depth + 1)));
+      childEntities.forEach(e => body.appendChild(renderCard(e)));
+      wrap.appendChild(body);
+    }
+    return wrap;
+  }
+
+  function renderCard(entity){
+    const card = document.createElement('div');
+    card.className = 'card' + (entity.collapsed ? ' collapsed' : '') + (entity.implicit ? ' implicit' : '');
+    card.dataset.entityId = entity.id;
+
+    const header = document.createElement('div');
+    header.className = 'card-header';
+    header.innerHTML = `
+      <span class="chevron">▾</span>
+      <input class="card-name" value="${escapeAttr(entity.name)}" spellcheck="false">
+      <input class="type-input" list="kind-options" value="${escapeAttr(entity.kind)}" placeholder="tipo">
+      <span class="header-swatch" title="cor do nó" style="background:${escapeAttr(entity.color || colorFor(entity.kind))}"></span>
+      <span class="card-summary">${entity.attributes.length} attr · ${entity.relations.length} rel</span>
+      <button class="icon-btn" title="remover entidade">✕</button>
+    `;
+    header.querySelector('.chevron').addEventListener('click', (ev) => { ev.stopPropagation(); entity.collapsed = !entity.collapsed; render(); });
+    header.addEventListener('click', (ev) => {
+      if(ev.target.closest('.card-name') || ev.target.closest('.type-input') || ev.target.closest('.icon-btn')) return;
+      entity.collapsed = !entity.collapsed; render();
+    });
+    const nameInput = header.querySelector('.card-name');
+    nameInput.addEventListener('click', ev => ev.stopPropagation());
+    nameInput.addEventListener('input', () => {
+      const msg = validateEntityName(nameInput.value.trim(), entity);
+      nameInput.classList.toggle('invalid', !!msg);
+      nameInput.title = msg || '';
+    });
+    nameInput.addEventListener('change', () => {
+      if(readOnly) return;
+      const newName = nameInput.value.trim();
+      const msg = validateEntityName(newName, entity);
+      if(msg){
+        nameInput.value = entity.name;
+        nameInput.classList.remove('invalid');
+        flashInvalid(nameInput, msg);
+        return;
+      }
+      const oldName = entity.name;
+      entity.name = newName;
+      entities.forEach(e => e.relations.forEach(r => { if(r.target === oldName) r.target = newName; }));
+      render();
+    });
+    const typeInput = header.querySelector('.type-input');
+    typeInput.addEventListener('click', ev => ev.stopPropagation());
+    typeInput.addEventListener('change', () => { if(readOnly) return; entity.kind = typeInput.value.trim(); render(); });
+    header.querySelector('.icon-btn').addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      if(readOnly) return;
+      const parts = [];
+      if(entity.attributes.length) parts.push(`${entity.attributes.length} atributo(s)`);
+      if(entity.relations.length) parts.push(`${entity.relations.length} relação(ões)`);
+      const detail = parts.length ? `\n\nTambém remove ${parts.join(' e ')} desta entidade.` : '';
+      confirmAction(`Remover a entidade "${entity.name}"?${detail}`, () => {
+        entities = entities.filter(e => e.id !== entity.id);
+        render();
+      });
+    });
+    card.appendChild(header);
+
+    const body = document.createElement('div');
+    body.className = 'card-body';
+
+    const styleRow = document.createElement('div');
+    styleRow.className = 'style-row';
+    styleRow.innerHTML = `
+      <span class="field-group-label" style="margin:0;">cor</span>
+      <input class="color-swatch" type="color" value="${escapeAttr(entity.color || colorFor(entity.kind))}" title="cor do nó — novos nós herdam esta cor">
+      ${entity.color ? '<button class="color-reset" title="voltar para cor automática">auto</button>' : ''}
+    `;
+    const colorSwatch = styleRow.querySelector('.color-swatch');
+    colorSwatch.addEventListener('change', () => { if(readOnly) return; entity.color = colorSwatch.value; lastUsedColor = colorSwatch.value; render(); });
+    const colorReset = styleRow.querySelector('.color-reset');
+    if(colorReset){
+      colorReset.addEventListener('click', () => { if(readOnly) return; entity.color = ''; render(); });
+    }
+    body.appendChild(styleRow);
+
+    const groupRow = document.createElement('div');
+    groupRow.className = 'style-row';
+    groupRow.innerHTML = `
+      <span class="field-group-label" style="margin:0;">grupo</span>
+      <select class="entity-group-select">${flattenGroupsForSelect().map(o => `<option value="${escapeAttr(o.id)}"${(entity.groupId || '') === o.id ? ' selected' : ''}>${escapeAttr(o.label)}</option>`).join('')}</select>
+    `;
+    groupRow.querySelector('.entity-group-select').addEventListener('change', function(){
+      if(readOnly) return;
+      entity.groupId = this.value || null;
+      render();
+    });
+    body.appendChild(groupRow);
+
+    const attrLabel = document.createElement('div');
+    attrLabel.className = 'field-group-label';
+    attrLabel.textContent = 'atributos';
+    body.appendChild(attrLabel);
+
+    entity.attributes.forEach(attr => body.appendChild(renderAttrRow(attr, () => { entity.attributes = entity.attributes.filter(a => a.id !== attr.id); render(); })));
+
+    const addAttrBtn = document.createElement('button');
+    addAttrBtn.className = 'add-btn';
+    addAttrBtn.textContent = '+ atributo';
+    addAttrBtn.addEventListener('click', () => {
+      if(readOnly) return;
+      entity.attributes.push(mkAttr('novoAtributo','string',''));
+      render();
+      focusLastAttrName(entity.id);
+    });
+    body.appendChild(addAttrBtn);
+
+    const relLabel = document.createElement('div');
+    relLabel.className = 'field-group-label';
+    relLabel.textContent = 'relações';
+    body.appendChild(relLabel);
+
+    entity.relations.forEach(rel => body.appendChild(renderRelBlock(entity, rel)));
+
+    const addRelBtn = document.createElement('button');
+    addRelBtn.className = 'add-btn';
+    addRelBtn.textContent = '+ relação';
+    addRelBtn.addEventListener('click', () => {
+      if(readOnly) return;
+      const other = entities.find(e => e.id !== entity.id);
+      entity.relations.push(mkRel(other ? other.name : '', ''));
+      render();
+      const card2 = listEl.querySelector(`[data-entity-id="${entity.id}"]`);
+      const last = card2 && card2.querySelectorAll('.rel-target');
+      if(last && last.length) last[last.length-1].focus();
+    });
+    body.appendChild(addRelBtn);
+
+    card.appendChild(body);
+    return card;
+  }
+
+  function renderAttrRow(attr, onDelete){
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = `
+      <input class="attr-name" value="${escapeAttr(attr.name)}" placeholder="nome">
+      <input class="attr-type" list="type-options" value="${escapeAttr(attr.type)}" placeholder="tipo">
+      <input class="attr-value" value="${escapeAttr(attr.value)}" placeholder="valor (opcional)">
+      <button class="icon-btn">✕</button>
+    `;
+    const [nameI, typeI, valueI, delB] = row.querySelectorAll('input, button');
+    nameI.addEventListener('change', () => { if(readOnly) return; attr.name = nameI.value.trim(); render(); });
+    typeI.addEventListener('change', () => { if(readOnly) return; attr.type = typeI.value.trim(); render(); });
+    valueI.addEventListener('change', () => { if(readOnly) return; attr.value = valueI.value; render(); });
+    delB.addEventListener('click', () => { if(readOnly) return; onDelete(); });
+    return row;
+  }
+
+  function renderRelBlock(entity, rel){
+    const wrap = document.createElement('div');
+    wrap.className = 'rel-block';
+
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.dataset.relationId = rel.id;
+    const attrCount = rel.attributes.length;
+    row.innerHTML = `
+      <button class="rel-arrow" title="direção da relação (clique para alternar)">${DIRECTION_SYMBOL[rel.direction]}</button>
+      <select class="rel-target">${(() => {
+        const others = entities.filter(e => e.id !== entity.id);
+        return others.length
+          ? others.map(e => `<option value="${escapeAttr(e.name)}"${e.name === rel.target ? ' selected' : ''}>${escapeAttr(e.name)}</option>`).join('')
+          : '<option value="" disabled selected>nenhuma outra entidade</option>';
+      })()}</select>
+      <input class="rel-label" value="${escapeAttr(rel.label)}" placeholder="rótulo (opcional)">
+      <button class="attrs-badge${attrCount?' has-attrs':''}" title="atributos da relação">🏷 ${attrCount}</button>
+      <button class="icon-btn">✕</button>
+    `;
+    const [dirB, targetI, labelI, badgeB, delB] = row.querySelectorAll('button, select, input');
+    dirB.addEventListener('click', () => { if(readOnly) return; rel.direction = nextDirection(rel.direction); render(); });
+    targetI.addEventListener('change', () => { if(readOnly) return; rel.target = targetI.value.trim(); render(); });
+    labelI.addEventListener('change', () => { if(readOnly) return; rel.label = labelI.value.trim(); render(); });
+    badgeB.addEventListener('click', () => { rel.attrsOpen = !rel.attrsOpen; render(); });
+    delB.addEventListener('click', () => { if(readOnly) return; entity.relations = entity.relations.filter(r => r.id !== rel.id); render(); });
+    wrap.appendChild(row);
+
+    const attrsBox = document.createElement('div');
+    attrsBox.className = 'rel-attrs' + (rel.attrsOpen ? ' open' : '');
+    rel.attributes.forEach(attr => attrsBox.appendChild(renderAttrRow(attr, () => { rel.attributes = rel.attributes.filter(a => a.id !== attr.id); render(); })));
+    const addRelAttrBtn = document.createElement('button');
+    addRelAttrBtn.className = 'add-btn small';
+    addRelAttrBtn.textContent = '+ atributo da relação';
+    addRelAttrBtn.addEventListener('click', () => {
+      if(readOnly) return;
+      rel.attributes.push(mkAttr('novoAtributo','string',''));
+      rel.attrsOpen = true;
+      render();
+    });
+    attrsBox.appendChild(addRelAttrBtn);
+    wrap.appendChild(attrsBox);
+
+    return wrap;
+  }
+
+  function focusLastAttrName(entityId){
+    const card = listEl.querySelector(`[data-entity-id="${entityId}"]`);
+    const inputs = card && card.querySelectorAll('.card-body > .row .attr-name');
+    if(inputs && inputs.length){ inputs[inputs.length-1].focus(); inputs[inputs.length-1].select(); }
+  }
+
+  function reconcileImplicitEntities(){
+    const neededNames = new Set();
+    entities.forEach(e => e.relations.forEach(r => { if(r.target) neededNames.add(r.target); }));
+    entities = entities.filter(e => !e.implicit || neededNames.has(e.name));
+    neededNames.forEach(name => {
+      if(!entities.some(e => e.name === name)){
+        const ent = mkEntity(name, '', true, [], []);
+        ent.implicit = true;
+        entities.push(ent);
+      }
+    });
+  }
+
+  function escapeAttr(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
+
+  function confirmAction(message, onConfirm){
+    const modal = document.getElementById('confirm-modal');
+    const okBtn = document.getElementById('confirm-ok');
+    const cancelBtn = document.getElementById('confirm-cancel');
+    document.getElementById('confirm-message').textContent = message;
+    modal.classList.add('open');
+    function cleanup(){
+      modal.classList.remove('open');
+      okBtn.removeEventListener('click', onOk);
+      cancelBtn.removeEventListener('click', onCancel);
+      modal.removeEventListener('mousedown', onBackdrop);
+      document.removeEventListener('keydown', onKey);
+    }
+    function onOk(){ cleanup(); onConfirm(); }
+    function onCancel(){ cleanup(); }
+    function onBackdrop(ev){ if(ev.target === modal) onCancel(); }
+    function onKey(ev){
+      if(ev.key === 'Escape'){ ev.stopPropagation(); onCancel(); }
+      else if(ev.key === 'Enter'){ ev.stopPropagation(); onOk(); }
+    }
+    okBtn.addEventListener('click', onOk);
+    cancelBtn.addEventListener('click', onCancel);
+    modal.addEventListener('mousedown', onBackdrop);
+    document.addEventListener('keydown', onKey);
+    cancelBtn.focus();
+  }
+
+  // ---------------- generated views ----------------
+  function serializeNotacao(){
+    return entities.filter(e => !e.implicit || e.relations.length || e.attributes.length).map(e => {
+      const header = e.kind ? `${e.name}: type=${e.kind}` : `${e.name}:`;
+      const lines = [header];
+      e.attributes.forEach(a => lines.push(`  ${a.name}: ${a.type}${a.value ? ' = ' + a.value : ''}`));
+      e.relations.forEach(r => {
+        const notationArrow = {forward:'->', backward:'<-', both:'<->', none:'--'}[r.direction] || '->';
+        lines.push(`  ${notationArrow} ${r.target}${r.label ? ': ' + r.label : ''}`);
+        r.attributes.forEach(a => lines.push(`    ${a.name}: ${a.type}${a.value ? ' = ' + a.value : ''}`));
+      });
+      return lines.join('\n');
+    }).join('\n\n');
+  }
+
+  function sanitizeIdent(name){ return String(name).replace(/[^A-Za-z0-9_]/g,'_'); }
+
+  function cypherValue(type, value){
+    if(value === undefined || value === null || value === '') return null;
+    const t = (type||'').toLowerCase();
+    if(t === 'number'){ const n = Number(value); return isNaN(n) ? jsonStr(value) : String(n); }
+    if(t === 'boolean'){ return (String(value).toLowerCase() === 'true' || value === '1') ? 'true' : 'false'; }
+    return jsonStr(value);
+  }
+  function jsonStr(v){ return '"' + String(v).replace(/\\/g,'\\\\').replace(/"/g,'\\"') + '"'; }
+  function propsBlock(attrs){
+    const parts = (attrs||[]).map(a => { const v = cypherValue(a.type, a.value); return v == null ? null : `${sanitizeIdent(a.name)}: ${v}`; }).filter(Boolean);
+    return parts.length ? ` {${parts.join(', ')}}` : '';
+  }
+  function relTypeToken(label){
+    if(!label) return 'RELACIONADO_A';
+    const stripped = label.normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+    const token = stripped.toUpperCase().replace(/[^A-Z0-9]+/g,'_').replace(/^_+|_+$/g,'');
+    return token || 'RELACIONADO_A';
+  }
+
+  function generateCypher(){
+    if(!entities.length) return '// nenhuma entidade ainda';
+    const varOf = {}; const used = new Set();
+    entities.forEach(e => {
+      let base = sanitizeIdent(e.name.charAt(0).toLowerCase() + e.name.slice(1)) || 'n';
+      let v = base, i = 1;
+      while(used.has(v)) v = base + (++i);
+      used.add(v); varOf[e.id] = v;
+    });
+
+    const nodeLines = entities.map(e => {
+      const label = sanitizeIdent(e.name);
+      const comment = e.kind ? `  // ${e.kind}` : (e.implicit ? '  // implícita — sem atributos definidos' : '');
+      return `CREATE (${varOf[e.id]}:${label}${propsBlock(e.attributes)})${comment}`;
+    });
+
+    const relLines = [];
+    entities.forEach(e => {
+      e.relations.forEach(r => {
+        const target = entities.find(t => t.name === r.target);
+        if(!target) return;
+        const type = relTypeToken(r.label);
+        const props = propsBlock(r.attributes);
+        const a = varOf[e.id], b = varOf[target.id];
+        if(r.direction === 'backward'){
+          relLines.push(`CREATE (${a})<-[:${type}${props}]-(${b})`);
+        } else if(r.direction === 'both'){
+          relLines.push(`CREATE (${a})-[:${type}${props}]->(${b})`);
+          relLines.push(`CREATE (${b})-[:${type}${props}]->(${a})`);
+        } else if(r.direction === 'none'){
+          relLines.push(`CREATE (${a})-[:${type}${props}]->(${b})  // sem direção definida — Cypher exige uma direção`);
+        } else {
+          relLines.push(`CREATE (${a})-[:${type}${props}]->(${b})`);
+        }
+      });
+    });
+
+    return ['// nós', ...nodeLines, '', '// relações', ...(relLines.length ? relLines : ['// (nenhuma)'])].join('\n');
+  }
+
+  function currentPreviewText(){
+    return activeTab === 'cypher' ? generateCypher() : (serializeNotacao() || '# nenhuma entidade ainda');
+  }
+
+  function renderPreview(){
+    document.getElementById('preview-text').textContent = currentPreviewText();
+  }
+
+  document.querySelectorAll('.tab').forEach(tabBtn => {
+    tabBtn.addEventListener('click', () => {
+      activeTab = tabBtn.dataset.tab;
+      document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t === tabBtn));
+      renderPreview();
+    });
+  });
+  document.getElementById('preview-toggle').addEventListener('click', () => {
+    const body = document.getElementById('preview-body');
+    const open = body.classList.toggle('open');
+    document.getElementById('preview-toggle').textContent = (open ? '▾' : '▸') + ' ver texto';
+  });
+  document.getElementById('copy-btn').addEventListener('click', () => {
+    navigator.clipboard.writeText(currentPreviewText()).then(() => {
+      const btn = document.getElementById('copy-btn');
+      const old = btn.textContent; btn.textContent = 'copiado ✓';
+      setTimeout(() => btn.textContent = old, 1200);
+    });
+  });
+
+  // ---------------- graph ----------------
+  const cy = cytoscape({
+    container: document.getElementById('cy'),
+    style: [
+      { selector:'node', style:{
+          'background-color':'data(color)', 'border-width':1.5, 'border-color':'#39415a',
+          'label':'data(label)', 'color':'#e6e8ec', 'font-family':'Inter, sans-serif', 'font-size':12, 'font-weight':500,
+          'text-valign':'center', 'text-halign':'center', 'width':'label', 'height':34,
+          'padding':'14px', 'shape':'round-rectangle', 'text-wrap':'wrap', 'text-max-width':140
+      }},
+      { selector:'node.implicit', style:{ 'border-style':'dashed', 'border-color':'#e2976b' } },
+      { selector:'node:selected', style:{ 'border-color':'#6fd7c5', 'border-width':2.5, 'background-color':'#243a38' } },
+      { selector:'edge', style:{
+          'width':1.6, 'line-color':'#4b5262', 'target-arrow-color':'#4b5262', 'source-arrow-color':'#4b5262',
+          'arrow-scale':.9, 'curve-style':'bezier', 'label':'data(label)', 'font-family':'JetBrains Mono, monospace',
+          'font-size':10, 'color':'#818a9b', 'text-background-color':'#0f1115', 'text-background-opacity':1, 'text-background-padding':2
+      }},
+      { selector:'edge.dir-forward', style:{ 'target-arrow-shape':'triangle', 'source-arrow-shape':'none' } },
+      { selector:'edge.dir-backward', style:{ 'target-arrow-shape':'none', 'source-arrow-shape':'triangle' } },
+      { selector:'edge.dir-both', style:{ 'target-arrow-shape':'triangle', 'source-arrow-shape':'triangle' } },
+      { selector:'edge.dir-none', style:{ 'target-arrow-shape':'none', 'source-arrow-shape':'none' } },
+      { selector:'edge.has-attrs', style:{ 'line-style':'solid', 'width':2.2 } },
+      { selector:'edge:selected', style:{ 'line-color':'#6fd7c5', 'target-arrow-color':'#6fd7c5', 'source-arrow-color':'#6fd7c5', 'width':2.4, 'color':'#6fd7c5' } },
+      { selector:'node.ghost-node', style:{ 'opacity':0, 'width':1, 'height':1, 'events':'no' } },
+      { selector:'edge.ghost-edge', style:{
+          'line-style':'dashed', 'line-color':'#6fd7c5', 'target-arrow-color':'#6fd7c5',
+          'target-arrow-shape':'triangle', 'width':2, 'label':'', 'events':'no'
+      }},
+      { selector:'.faded', style:{ 'opacity':0.1 } },
+      { selector:'node.highlighted', style:{ 'border-color':'#6fd7c5', 'border-width':2.5 } },
+      { selector:'edge.highlighted', style:{ 'line-color':'#6fd7c5', 'target-arrow-color':'#6fd7c5', 'source-arrow-color':'#6fd7c5', 'width':2.2 } }
+    ],
+    layout:{name:'preset'}, minZoom:.3, maxZoom:2.5
+  });
+
+  const positions = {};
+
+  function hslToHex(h, s, l){
+    s /= 100; l /= 100;
+    const k = n => (n + h / 30) % 12;
+    const a = s * Math.min(l, 1 - l);
+    const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+    const toHex = x => Math.round(255 * x).toString(16).padStart(2, '0');
+    return `#${toHex(f(0))}${toHex(f(8))}${toHex(f(4))}`;
+  }
+
+  function colorFor(kind){
+    if(!kind) return '#212636';
+    let h = 0;
+    for(let i=0;i<kind.length;i++) h = (h*31 + kind.charCodeAt(i)) % 360;
+    return hslToHex(h, 32, 22);
+  }
+
+  function getKindOrder(){
+    const order = [];
+    entities.forEach(e => { const k = e.kind || '(sem tipo)'; if(!order.includes(k)) order.push(k); });
+    return order;
+  }
+
+  function renderGraph(){
+    const wantedNodeIds = new Set(entities.map(e => e.id));
+    const wantedEdges = [];
+    entities.forEach(e => e.relations.forEach(r => {
+      const targetEntity = entities.find(t => t.name === r.target);
+      if(targetEntity) wantedEdges.push({id:r.id, source:e.id, target:targetEntity.id, label:r.label, hasAttrs: r.attributes.length>0, direction: r.direction});
+    }));
+    const wantedEdgeIds = new Set(wantedEdges.map(e => e.id));
+
+    cy.nodes().forEach(n => { if(!wantedNodeIds.has(n.id())) n.remove(); });
+    cy.edges().forEach(e => { if(!wantedEdgeIds.has(e.id())) e.remove(); });
+
+    entities.forEach((e, i) => {
+      let ele = cy.getElementById(e.id);
+      const label = e.kind ? `${e.name}\n· ${e.kind}` : e.name;
+      const data = {id:e.id, label, color: e.color || colorFor(e.kind)};
+      if(ele.length){ ele.data(data); ele.toggleClass('implicit', !!e.implicit); }
+      else {
+        const pos = positions[e.id] || { x: 120 + (i%4)*160 + (Math.random()*20-10), y: 100 + Math.floor(i/4)*110 + (Math.random()*20-10) };
+        positions[e.id] = pos;
+        cy.add({group:'nodes', data, position:pos, classes: e.implicit ? 'implicit' : ''});
+      }
+    });
+    wantedEdges.forEach(e => {
+      let ele = cy.getElementById(e.id);
+      const label = e.hasAttrs ? `${e.label || ''} 🏷`.trim() : e.label;
+      const data = {...e, label};
+      const dirClass = 'dir-' + (e.direction || 'forward');
+      if(ele.length && ele.data('source') !== e.source) ele = cy.collection();
+      if(ele.length && ele.data('target') !== e.target) ele = cy.collection();
+      if(ele.length){
+        ele.data(data);
+        ele.toggleClass('has-attrs', e.hasAttrs);
+        ele.removeClass('dir-forward dir-backward dir-both dir-none').addClass(dirClass);
+      } else {
+        cy.getElementById(e.id).remove();
+        cy.add({group:'edges', data, classes: [e.hasAttrs ? 'has-attrs' : '', dirClass].filter(Boolean).join(' ')});
+      }
+    });
+
+    document.getElementById('empty-hint').style.display = entities.length ? 'none' : 'block';
+    renderLegend();
+  }
+
+  function renderLegend(){
+    const legendEl = document.getElementById('color-legend');
+    const order = getKindOrder().filter(k => entities.some(e => (e.kind || '(sem tipo)') === k));
+    if(order.length < 2){ legendEl.innerHTML = ''; return; }
+    legendEl.innerHTML = order.map(k => `
+      <div class="legend-item">
+        <span class="legend-swatch" style="background:${escapeAttr(colorFor(k === '(sem tipo)' ? '' : k))}"></span>
+        <span>${escapeAttr(k)}</span>
+      </div>
+    `).join('');
+  }
+
+  function runLayout(){
+    const layout = cy.layout({name:'cose', animate:true, animationDuration:400, nodeRepulsion:9000, idealEdgeLength:110, fit:true, padding:40});
+    layout.run();
+    layout.on('layoutstop', () => { cy.nodes().forEach(n => { positions[n.id()] = n.position(); }); });
+  }
+
+  function runLayeredLayout(){
+    if(!entities.length) return;
+    const order = getKindOrder();
+    const bandGap = 160, xGap = 190;
+    order.forEach((k, bandIndex) => {
+      const band = entities.filter(e => (e.kind || '(sem tipo)') === k);
+      const y = 90 + bandIndex * bandGap;
+      band.forEach((e, i) => {
+        const pos = {x: 90 + i * xGap, y};
+        positions[e.id] = pos;
+        const node = cy.getElementById(e.id);
+        if(node.length) node.animate({position: pos}, {duration:350});
+      });
+    });
+    setTimeout(() => cy.animate({fit:{eles: cy.elements(), padding:50}}, {duration:250}), 350);
+  }
+  cy.on('dragfree', 'node', evt => { positions[evt.target.id()] = evt.target.position(); });
+
+  let highlightedNodeId = null;
+
+  function clearHighlight(){
+    cy.elements().removeClass('faded highlighted');
+    highlightedNodeId = null;
+  }
+
+  function applyHighlight(node){
+    const neighborhood = node.closedNeighborhood();
+    cy.elements().addClass('faded');
+    neighborhood.removeClass('faded').addClass('highlighted');
+    highlightedNodeId = node.id();
+  }
+
+  let hoverHighlightTimer = null;
+  cy.on('mouseover', 'node', evt => {
+    if(evt.target.id() === '__ghost__' || connectDragging) return;
+    const node = evt.target;
+    clearTimeout(hoverHighlightTimer);
+    hoverHighlightTimer = setTimeout(() => {
+      if(!node.removed()) applyHighlight(node);
+    }, 300);
+  });
+  cy.on('mouseout', 'node', evt => {
+    if(evt.target.id() === '__ghost__') return;
+    clearTimeout(hoverHighlightTimer);
+    clearHighlight();
+  });
+
+  cy.on('tap', 'node', evt => {
+    if(evt.target.id() === '__ghost__') return;
+    const entity = entities.find(e => e.id === evt.target.id());
+    if(!entity) return;
+    entity.collapsed = false;
+    pulseEntityId = entity.id;
+    render();
+    setTimeout(() => {
+      const card = listEl.querySelector(`[data-entity-id="${entity.id}"]`);
+      if(card) card.scrollIntoView({block:'center', behavior:'smooth'});
+    }, 20);
+  });
+  cy.on('tap', 'edge', evt => {
+    const relId = evt.target.id();
+    const owner = entities.find(e => e.relations.some(r => r.id === relId));
+    if(!owner) return;
+    const rel = owner.relations.find(r => r.id === relId);
+    if(readOnly){
+      owner.collapsed = false;
+      if(rel && rel.attributes.length) rel.attrsOpen = true;
+      pulseEntityId = owner.id;
+      pulseRelationId = relId;
+      render();
+      return;
+    }
+    openEdgeEditor(rel, evt.target);
+  });
+  cy.on('tap', evt => { if(evt.target === cy){ closeEdgeEditor(); clearHighlight(); } });
+  cy.on('pan zoom', () => { if(editingEdgeEle) repositionEdgeEditor(); });
+
+  // ---------------- editor de relação no grafo ----------------
+  let editingRelId = null;
+  let editingEdgeEle = null;
+
+  function closeEdgeEditor(){
+    editingRelId = null;
+    editingEdgeEle = null;
+    document.getElementById('edge-editor').classList.remove('open');
+  }
+
+  function repositionEdgeEditor(){
+    if(!editingEdgeEle || !editingEdgeEle.length){ closeEdgeEditor(); return; }
+    const pos = editingEdgeEle.renderedMidpoint();
+    const editor = document.getElementById('edge-editor');
+    editor.style.left = pos.x + 'px';
+    editor.style.top = pos.y + 'px';
+    const paneRect = document.getElementById('graph-pane').getBoundingClientRect();
+    const rect = editor.getBoundingClientRect();
+    let dx = 0, dy = 0;
+    if(rect.top < paneRect.top + 4) dy = (paneRect.top + 4) - rect.top;
+    if(rect.left < paneRect.left + 4) dx = (paneRect.left + 4) - rect.left;
+    if(rect.right > paneRect.right - 4) dx = (paneRect.right - 4) - rect.right;
+    if(dx || dy){
+      editor.style.left = (pos.x + dx) + 'px';
+      editor.style.top = (pos.y + dy) + 'px';
+    }
+  }
+
+  function openEdgeEditor(rel, edgeEle){
+    editingRelId = rel.id;
+    editingEdgeEle = edgeEle;
+    const editor = document.getElementById('edge-editor');
+    editor.innerHTML = `
+      <button class="rel-arrow" title="direção (clique para alternar)">${DIRECTION_SYMBOL[rel.direction]}</button>
+      <input class="rel-label" placeholder="rótulo (opcional)" value="${escapeAttr(rel.label)}">
+      <button class="icon-btn" title="excluir relação">✕</button>
+    `;
+    const [dirB, labelI, delB] = editor.querySelectorAll('button, input');
+    dirB.addEventListener('click', () => {
+      rel.direction = nextDirection(rel.direction);
+      dirB.textContent = DIRECTION_SYMBOL[rel.direction];
+      render();
+    });
+    labelI.addEventListener('change', () => { rel.label = labelI.value.trim(); render(); });
+    labelI.addEventListener('keydown', (ev) => {
+      if(ev.key === 'Enter') labelI.blur();
+      if(ev.key === 'Escape'){ labelI.value = rel.label; labelI.blur(); closeEdgeEditor(); }
+      ev.stopPropagation();
+    });
+    delB.addEventListener('click', () => {
+      const owner = entities.find(e => e.relations.some(r => r.id === rel.id));
+      if(owner) owner.relations = owner.relations.filter(r => r.id !== rel.id);
+      closeEdgeEditor();
+      render();
+    });
+    editor.classList.add('open');
+    repositionEdgeEditor();
+  }
+
+  // ---------------- criar relação: botão direito + arrastar de um nó a outro ----------------
+  // implementado com eventos DOM brutos (não os eventos cxt* do cytoscape) porque cxt*
+  // depende da detecção interna de botão do renderer, que não se mostrou confiável aqui.
+  let connectDragging = false;
+  let connectSourceNode = null;
+  let ghostNode = null, ghostEdge = null;
+  let hoverDropTarget = null;
+  const cyContainer = document.getElementById('cy');
+
+  function toModelCoords(clientX, clientY){
+    const rect = cyContainer.getBoundingClientRect();
+    const pan = cy.pan(), zoom = cy.zoom();
+    return { x: (clientX - rect.left - pan.x) / zoom, y: (clientY - rect.top - pan.y) / zoom };
+  }
+  function nodeAtModelPoint(pt, excludeId){
+    let found = null;
+    cy.nodes().forEach(n => {
+      if(found || n.id() === '__ghost__' || n.id() === excludeId) return;
+      const bb = n.boundingBox();
+      if(pt.x >= bb.x1 && pt.x <= bb.x2 && pt.y >= bb.y1 && pt.y <= bb.y2) found = n;
+    });
+    return found;
+  }
+
+  cyContainer.addEventListener('contextmenu', ev => ev.preventDefault());
+  let connectSourceOrigPos = null;
+  cyContainer.addEventListener('mousedown', (ev) => {
+    if(ev.button !== 2 || readOnly) return;
+    const node = nodeAtModelPoint(toModelCoords(ev.clientX, ev.clientY));
+    if(!node) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    closeEdgeEditor();
+    connectDragging = true;
+    connectSourceNode = node;
+    connectSourceOrigPos = { ...node.position() };
+    node.ungrabify(); // impede o cytoscape de arrastar o nó de verdade durante o gesto customizado
+    cy.userPanningEnabled(false); // impede o cytoscape de interpretar o arraste como pan do viewport
+    ghostNode = cy.add({ group:'nodes', data:{ id:'__ghost__', label:'' }, position: node.position(), classes:'ghost-node' });
+    ghostEdge = cy.add({ group:'edges', data:{ id:'__ghostedge__', source: node.id(), target:'__ghost__' }, classes:'ghost-edge' });
+  }, true);
+  window.addEventListener('mousemove', (ev) => {
+    if(!connectDragging || !ghostNode) return;
+    if(connectSourceOrigPos) connectSourceNode.position(connectSourceOrigPos); // segurança: mantém a origem fixa
+    const pt = toModelCoords(ev.clientX, ev.clientY);
+    ghostNode.position(pt);
+    hoverDropTarget = nodeAtModelPoint(pt, connectSourceNode.id());
+  });
+  window.addEventListener('mouseup', () => {
+    if(!connectDragging) return;
+    connectDragging = false;
+    cy.userPanningEnabled(true);
+    if(connectSourceNode){ connectSourceNode.grabify(); if(connectSourceOrigPos) connectSourceNode.position(connectSourceOrigPos); }
+    connectSourceOrigPos = null;
+    if(ghostEdge){ ghostEdge.remove(); ghostEdge = null; }
+    if(ghostNode){ ghostNode.remove(); ghostNode = null; }
+    const targetNode = hoverDropTarget;
+    const sourceNode = connectSourceNode;
+    connectSourceNode = null;
+    hoverDropTarget = null;
+    if(!targetNode || !sourceNode || targetNode.id() === sourceNode.id()) return;
+    const sourceEntity = entities.find(e => e.id === sourceNode.id());
+    const targetEntity = entities.find(e => e.id === targetNode.id());
+    if(!sourceEntity || !targetEntity) return;
+    const rel = mkRel(targetEntity.name, '', [], 'forward');
+    sourceEntity.relations.push(rel);
+    render();
+    const edgeEle = cy.getElementById(rel.id);
+    if(edgeEle.length) openEdgeEditor(rel, edgeEle);
+  });
+
+  // ---------------- salvar / carregar ----------------
+  function normalizeLoadedAttr(a){
+    return { id: (a && a.id) || uid(), name: (a && a.name) || '', type: (a && a.type) || 'string', value: (a && a.value) || '' };
+  }
+  function normalizeLoadedEntity(e){
+    return {
+      id: (e && e.id) || uid(),
+      name: (e && e.name) || 'Entidade',
+      kind: (e && e.kind) || '',
+      color: (e && e.color) || '',
+      collapsed: !!(e && e.collapsed),
+      implicit: false,
+      groupId: (e && e.groupId) || null,
+      attributes: ((e && e.attributes) || []).map(normalizeLoadedAttr),
+      relations: ((e && e.relations) || []).map(r => ({
+        id: (r && r.id) || uid(),
+        target: (r && r.target) || '',
+        label: (r && r.label) || '',
+        direction: DIRECTIONS.includes(r && r.direction) ? r.direction : 'forward',
+        attrsOpen: !!(r && r.attrsOpen),
+        attributes: ((r && r.attributes) || []).map(normalizeLoadedAttr)
+      }))
+    };
+  }
+
+  function normalizeLoadedGroup(g){
+    return {
+      id: (g && g.id) || uid(),
+      name: (g && g.name) || 'Grupo',
+      parentId: (g && g.parentId) || null,
+      collapsed: !!(g && g.collapsed)
+    };
+  }
+
+  function recomputeUidCounter(){
+    let max = 0;
+    const scan = obj => { const m = obj && /^id(\d+)$/.exec(obj.id); if(m) max = Math.max(max, parseInt(m[1], 10)); };
+    entities.forEach(e => {
+      scan(e);
+      e.attributes.forEach(scan);
+      e.relations.forEach(r => { scan(r); r.attributes.forEach(scan); });
+    });
+    groups.forEach(scan);
+    uidCounter = max + 1;
+  }
+
+  function downloadJSON(filename, text){
+    const blob = new Blob([text], {type:'application/json'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function saveGraph(){
+    cy.nodes().forEach(n => { positions[n.id()] = n.position(); });
+    const data = { version: 2, savedAt: new Date().toISOString(), entities, positions, groups };
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    downloadJSON(`grafo-${stamp}.json`, JSON.stringify(data, null, 2));
+  }
+
+  function loadGraphFromFile(file){
+    const reader = new FileReader();
+    reader.onload = () => {
+      try{
+        const data = JSON.parse(reader.result);
+        if(!data || !Array.isArray(data.entities)) throw new Error('esperava um objeto com "entities" (array)');
+        entities = data.entities.map(normalizeLoadedEntity);
+        groups = Array.isArray(data.groups) ? data.groups.map(normalizeLoadedGroup) : [];
+        recomputeUidCounter();
+        Object.keys(positions).forEach(k => delete positions[k]);
+        Object.assign(positions, data.positions || {});
+        render();
+        cy.fit(undefined, 50);
+      } catch(err){
+        alert('não foi possível carregar o arquivo: ' + err.message);
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  // ---------------- importar cypher (melhor esforço) ----------------
+  function splitTopLevel(str, sep){
+    const parts = [];
+    let depth = 0, inStr = false, strCh = '', cur = '', esc = false;
+    for(let i = 0; i < str.length; i++){
+      const c = str[i];
+      if(inStr){
+        cur += c;
+        if(esc){ esc = false; }
+        else if(c === '\\'){ esc = true; }
+        else if(c === strCh){ inStr = false; }
+        continue;
+      }
+      if(c === '"' || c === "'"){ inStr = true; strCh = c; cur += c; continue; }
+      if(c === '[' || c === '{' || c === '('){ depth++; cur += c; continue; }
+      if(c === ']' || c === '}' || c === ')'){ depth--; cur += c; continue; }
+      if(c === sep && depth === 0){ parts.push(cur); cur = ''; continue; }
+      cur += c;
+    }
+    if(cur.trim()) parts.push(cur);
+    return parts;
+  }
+
+  function inferStringSubtype(s){
+    if(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s)) return 'uuid';
+    if(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/.test(s)) return 'datetime';
+    if(/^\d{4}-\d{2}-\d{2}$/.test(s)) return 'date';
+    if(/^\s*[\{\[]/.test(s)) return 'json';
+    return 'string';
+  }
+
+  function parseCypherValue(raw){
+    const v = raw.trim();
+    const dq = /^"([\s\S]*)"$/.exec(v);
+    const sq = /^'([\s\S]*)'$/.exec(v);
+    if(dq || sq){
+      const inner = (dq || sq)[1].replace(/\\(.)/g, '$1');
+      return { type: inferStringSubtype(inner), value: inner };
+    }
+    const temporal = /^(date|datetime|localdatetime|localtime|time)\s*\(\s*(?:(['"])([\s\S]*?)\2)?\s*\)$/i.exec(v);
+    if(temporal){
+      const fn = temporal[1].toLowerCase();
+      return { type: fn === 'date' ? 'date' : 'datetime', value: temporal[3] || '' };
+    }
+    if(/^-?[\d_]+(\.[\d_]+)?([eE][+-]?\d+)?$/.test(v)) return { type:'number', value: v.replace(/_/g, '') };
+    if(/^true$/i.test(v)) return { type:'boolean', value:'true' };
+    if(/^false$/i.test(v)) return { type:'boolean', value:'false' };
+    if(/^null$/i.test(v)) return { type:'string', value:'' };
+    if(/^\[[\s\S]*\]$/.test(v) || /^\{[\s\S]*\}$/.test(v)) return { type:'json', value: v };
+    return { type:'text', value: v };
+  }
+
+  function parseCypherProps(braceText){
+    if(!braceText) return [];
+    const inner = braceText.trim().replace(/^\{/, '').replace(/\}$/, '');
+    return splitTopLevel(inner, ',').map(part => {
+      const idx = part.indexOf(':');
+      if(idx === -1) return null;
+      const key = part.slice(0, idx).trim().replace(/^`|`$/g, '');
+      const rawVal = part.slice(idx + 1).trim();
+      if(!key || !rawVal) return null;
+      const parsed = parseCypherValue(rawVal);
+      return mkAttr(key, parsed.type, parsed.value);
+    }).filter(Boolean);
+  }
+
+  function extractLabelsAndKind(labelsStr, trailingComment){
+    const labels = labelsStr.split(':').map(s => s.trim().replace(/^`|`$/g, '')).filter(Boolean);
+    const name = labels[0] || 'No';
+    let kind = labels.slice(1).join('/');
+    if(!kind && trailingComment && !/^impl[ií]cita/i.test(trailingComment)) kind = trailingComment;
+    return { name, kind };
+  }
+
+  function relTypeTokenToLabel(token){
+    return (token || '').replace(/^`|`$/g, '').toLowerCase().replace(/_/g, ' ').trim();
+  }
+
+  function stripLineComment(line){
+    let inStr = false, strCh = '', esc = false;
+    for(let i = 0; i < line.length - 1; i++){
+      const c = line[i];
+      if(inStr){
+        if(esc){ esc = false; } else if(c === '\\'){ esc = true; } else if(c === strCh){ inStr = false; }
+        continue;
+      }
+      if(c === '"' || c === "'"){ inStr = true; strCh = c; continue; }
+      if(c === '/' && line[i + 1] === '/'){ return { code: line.slice(0, i), comment: line.slice(i + 2).trim() }; }
+    }
+    return { code: line, comment: '' };
+  }
+
+  function embedTrailingComments(text){
+    return text.split(/\r?\n/).map(line => {
+      const { code, comment } = stripLineComment(line);
+      return comment && code.trim() ? code + ' \u0001' + comment + '\u0001' : code;
+    }).join('\n');
+  }
+
+  function splitCypherStatements(text){
+    const n = text.length;
+    const safe = new Array(n);
+    let depth = 0, inStr = false, strCh = '', esc = false;
+    for(let i = 0; i < n; i++){
+      const c = text[i];
+      safe[i] = (depth === 0 && !inStr);
+      if(inStr){
+        if(esc){ esc = false; } else if(c === '\\'){ esc = true; } else if(c === strCh){ inStr = false; }
+        continue;
+      }
+      if(c === '"' || c === "'"){ inStr = true; strCh = c; continue; }
+      if(c === '(' || c === '[' || c === '{'){ depth++; continue; }
+      if(c === ')' || c === ']' || c === '}'){ depth--; continue; }
+    }
+    // (?<!ON\s+) evita tratar o "CREATE"/"MATCH" de "ON CREATE SET"/"ON MATCH SET" como início de um novo statement
+    const kwRe = /(?<!ON\s+)\b(CREATE|MERGE|MATCH|WITH|RETURN|CALL|DELETE|DETACH|REMOVE|UNWIND|WHERE|FOREACH|LOAD|START|DROP|USING|OPTIONAL)\b/gi;
+    const marks = [];
+    let m;
+    while((m = kwRe.exec(text))){ if(safe[m.index]) marks.push({ index: m.index, kw: m[1].toUpperCase() }); }
+    return marks
+      .map((mk, i) => ({ kw: mk.kw, text: text.slice(mk.index, i + 1 < marks.length ? marks[i + 1].index : n).trim() }))
+      .filter(chunk => chunk.kw === 'CREATE' || chunk.kw === 'MERGE' || chunk.kw === 'MATCH')
+      .map(chunk => chunk.text);
+  }
+
+  function extractSentinelComment(stmtText){
+    const m = /\u0001([\s\S]*?)\u0001/.exec(stmtText);
+    const comment = m ? m[1].trim() : '';
+    const clean = stmtText.replace(/\u0001[\s\S]*?\u0001/g, ' ').replace(/\s+/g, ' ').trim();
+    return { clean, comment };
+  }
+
+  function uniqueImportName(base, existingList){
+    let n = base || 'No', i = 1;
+    while(existingList.some(e => e.name === n)){ i++; n = base + i; }
+    return n;
+  }
+
+  function parseSetClauseAttrs(tail){
+    if(!tail) return [];
+    const clean = tail.replace(/;\s*$/, '');
+    const onSegments = clean.split(/\bON\s+(?:CREATE|MATCH)\s+SET\b/i).slice(1);
+    const segments = onSegments.length ? onSegments : (() => {
+      const bare = /\bSET\s+([\s\S]*)/i.exec(clean);
+      return bare ? [bare[1]] : [];
+    })();
+    const attrs = [];
+    segments.forEach(seg => {
+      splitTopLevel(seg, ',').forEach(part => {
+        const m = /^\s*[A-Za-z_]\w*\.(\w+)\s*=\s*([\s\S]+?)\s*$/.exec(part);
+        if(!m) return;
+        const parsed = parseCypherValue(m[2].trim());
+        attrs.push(mkAttr(m[1], parsed.type, parsed.value));
+      });
+    });
+    return attrs;
+  }
+
+  function deriveImportedEntityName(labelName, labelKind, attrs){
+    const idAttr = attrs.find(a => (a.name === 'title' || a.name === 'name') && a.type === 'string' && a.value);
+    if(!idAttr) return { name: labelName, kind: labelKind };
+    const sanitized = idAttr.value.trim().replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').replace(/^(\d)/, '_$1');
+    if(!sanitized) return { name: labelName, kind: labelKind };
+    return { name: sanitized, kind: labelKind || labelName };
+  }
+
+  function importFromCypher(text){
+    const aliasMap = new Map();
+    const importedEntities = [];
+    const relPairs = [];
+    let nodeCount = 0, skippedLines = 0;
+
+    const labelPart = '(?:[A-Za-z_]\\w*|`[^`]+`)';
+    const nodeLineRe = new RegExp('^(?:CREATE|MERGE|MATCH)\\s*\\(\\s*([A-Za-z_]\\w*)\\s*:\\s*(' + labelPart + '(?:\\s*:\\s*' + labelPart + ')*)\\s*(\\{[\\s\\S]*?\\})?\\s*\\)\\s*([\\s\\S]*)$', 'i');
+    const nodeNoLabelRe = /^(?:CREATE|MERGE)\s*\(\s*([A-Za-z_]\w*)\s*(\{[\s\S]*\})?\s*\)\s*;?\s*$/i;
+    const relTypePart = '(?:`[^`]+`|[A-Za-z_]\\w*)';
+    const relLineRe = new RegExp('^(?:CREATE|MERGE)\\s*\\(\\s*([A-Za-z_]\\w*)\\s*\\)\\s*(<-|-)\\s*\\[\\s*(?:[A-Za-z_]\\w*)?\\s*:?\\s*(' + relTypePart + ')?\\s*(\\{[\\s\\S]*?\\})?\\s*\\]\\s*(-|->)\\s*\\(\\s*([A-Za-z_]\\w*)\\s*\\)\\s*;?\\s*$', 'i');
+
+    const pureSetTailRe = /^\s*(?:ON\s+(?:CREATE|MATCH)\s+SET\s+[\s\S]*)?;?\s*$/i;
+
+    function handleNodeMatch(m, trailingComment){
+      if(aliasMap.has(m[1])){
+        const existing = aliasMap.get(m[1]);
+        const newAttrs = parseCypherProps(m[3]).concat(parseSetClauseAttrs(m[4]));
+        newAttrs.forEach(a => { if(!existing.attributes.some(ea => ea.name === a.name)) existing.attributes.push(a); });
+      } else {
+        const { name: labelName, kind: labelKind } = extractLabelsAndKind(m[2], trailingComment);
+        const attrs = parseCypherProps(m[3]).concat(parseSetClauseAttrs(m[4]));
+        const { name, kind } = deriveImportedEntityName(labelName, labelKind, attrs);
+        const entity = mkEntity(uniqueImportName(name, importedEntities), kind, false, attrs, []);
+        aliasMap.set(m[1], entity);
+        importedEntities.push(entity);
+        nodeCount++;
+      }
+    }
+
+    const embedded = embedTrailingComments(text);
+    splitCypherStatements(embedded).forEach(rawStmt => {
+      const { clean, comment: trailingComment } = extractSentinelComment(rawStmt);
+      if(!clean) return;
+
+      // tenta casar o statement inteiro como um único nó primeiro — preserva vírgulas dentro de "ON CREATE SET a=1, b=2",
+      // que a fragmentação por vírgula abaixo (para múltiplos padrões num só CREATE) cortaria incorretamente
+      const wholeMatch = nodeLineRe.exec(clean);
+      if(wholeMatch && pureSetTailRe.test(wholeMatch[4] || '')){
+        handleNodeMatch(wholeMatch, trailingComment);
+        return;
+      }
+
+      const fragments = splitTopLevel(clean.replace(/^(CREATE|MERGE|MATCH)\s*/i, ''), ',').map(f => f.trim()).filter(Boolean);
+      fragments.forEach(frag => {
+        const full = /^(CREATE|MERGE|MATCH)\b/i.test(frag) ? frag : 'CREATE ' + frag;
+        let m = nodeLineRe.exec(full);
+        if(m && pureSetTailRe.test(m[4] || '')){
+          handleNodeMatch(m, trailingComment);
+          return;
+        }
+        m = relLineRe.exec(full);
+        if(m){
+          const [, leftAlias, leftArrow, type, propsBlock, rightArrow, rightAlias] = m;
+          let fromAlias = leftAlias, toAlias = rightAlias, direction = 'forward';
+          if(leftArrow === '<-'){ fromAlias = rightAlias; toAlias = leftAlias; }
+          else if(rightArrow === '-'){ direction = 'none'; }
+          relPairs.push({ fromAlias, toAlias, type: type || '', attrs: parseCypherProps(propsBlock), direction });
+          return;
+        }
+        m = nodeNoLabelRe.exec(full);
+        if(m){
+          const kind = trailingComment && !/^impl[ií]cita/i.test(trailingComment) ? trailingComment : '';
+          const entity = mkEntity(uniqueImportName(m[1], importedEntities), kind, false, parseCypherProps(m[2]), []);
+          aliasMap.set(m[1], entity);
+          importedEntities.push(entity);
+          nodeCount++;
+          return;
+        }
+        skippedLines++;
+      });
+    });
+
+    const used = new Array(relPairs.length).fill(false);
+    const finalRels = [];
+    for(let i = 0; i < relPairs.length; i++){
+      if(used[i]) continue;
+      const r = relPairs[i];
+      let mergedWith = -1;
+      for(let j = i + 1; j < relPairs.length; j++){
+        if(used[j]) continue;
+        const s = relPairs[j];
+        if(s.fromAlias === r.toAlias && s.toAlias === r.fromAlias && s.type === r.type &&
+           JSON.stringify(s.attrs.map(a => [a.name, a.value])) === JSON.stringify(r.attrs.map(a => [a.name, a.value]))){
+          mergedWith = j; break;
+        }
+      }
+      if(mergedWith !== -1){ used[mergedWith] = true; finalRels.push({ ...r, direction:'both' }); }
+      else finalRels.push(r);
+      used[i] = true;
+    }
+
+    let relCount = 0;
+    finalRels.forEach(r => {
+      const fromEntity = aliasMap.get(r.fromAlias);
+      const toEntity = aliasMap.get(r.toAlias);
+      if(!fromEntity || !toEntity) return;
+      fromEntity.relations.push(mkRel(toEntity.name, relTypeTokenToLabel(r.type), r.attrs, r.direction));
+      relCount++;
+    });
+
+    return { entities: importedEntities, nodeCount, relCount, skippedLines };
+  }
+
+  function showImportStatus(msg, isWarn){
+    const statusEl = document.getElementById('graph-status');
+    const original = statusEl.textContent;
+    statusEl.textContent = msg;
+    statusEl.style.color = isWarn ? 'var(--warn)' : 'var(--accent)';
+    setTimeout(() => { statusEl.textContent = original; statusEl.style.color = 'var(--accent)'; }, 5000);
+  }
+
+  function applyImportedCypher(result){
+    if(!result.nodeCount){
+      alert('nenhum nó reconhecido no arquivo. O importador reconhece o padrão CREATE (alias:Label {props}) e CREATE (a)-[:TIPO]->(b) — verifique o formato do arquivo.');
+      return;
+    }
+    entities = result.entities;
+    groups = []; // importações de terceiros entram todas em "Geral" — sem estrutura de grupo pré-existente
+    recomputeUidCounter();
+    Object.keys(positions).forEach(k => delete positions[k]);
+    lastUsedColor = '';
+    render();
+    runLayout();
+    const msg = `importado: ${result.nodeCount} nó(s), ${result.relCount} relação(ões)` + (result.skippedLines ? `, ${result.skippedLines} trecho(s) não reconhecido(s)` : '');
+    showImportStatus(msg, !!result.skippedLines);
+  }
+
+  document.getElementById('btn-save').addEventListener('click', saveGraph);
+  document.getElementById('btn-load').addEventListener('click', () => document.getElementById('load-input').click());
+  document.getElementById('load-input').addEventListener('change', (ev) => {
+    const file = ev.target.files[0];
+    if(file) loadGraphFromFile(file);
+    ev.target.value = '';
+  });
+  document.getElementById('btn-import-cypher').addEventListener('click', () => { if(readOnly) return; document.getElementById('import-cypher-input').click(); });
+  document.getElementById('import-cypher-input').addEventListener('change', (ev) => {
+    const file = ev.target.files[0];
+    if(file){
+      const reader = new FileReader();
+      reader.onload = () => {
+        try{
+          applyImportedCypher(importFromCypher(reader.result));
+        } catch(err){
+          alert('não foi possível importar o arquivo Cypher: ' + err.message);
+        }
+      };
+      reader.readAsText(file);
+    }
+    ev.target.value = '';
+  });
+
+  document.getElementById('add-entity-btn').addEventListener('click', () => {
+    if(readOnly) return;
+    const ent = mkEntity(uniqueName('NovaEntidade'), 'Entity', false, [mkAttr('id','uuid','')], []);
+    if(lastUsedColor) ent.color = lastUsedColor;
+    entities.push(ent);
+    pulseEntityId = ent.id;
+    render();
+    const card = listEl.querySelector(`[data-entity-id="${ent.id}"]`);
+    if(card){ const ni = card.querySelector('.card-name'); ni.focus(); ni.select(); }
+  });
+  document.getElementById('btn-expand-all').addEventListener('click', () => { entities.forEach(e => e.collapsed = false); render(); });
+  document.getElementById('btn-collapse-all').addEventListener('click', () => { entities.forEach(e => e.collapsed = true); render(); });
+  document.getElementById('btn-layout').addEventListener('click', runLayout);
+  document.getElementById('btn-layer-layout').addEventListener('click', runLayeredLayout);
+  document.getElementById('btn-new-group').addEventListener('click', () => {
+    if(readOnly) return;
+    groups.push(mkGroup('Novo grupo', null));
+    render();
+  });
+  document.getElementById('btn-undo').addEventListener('click', undo);
+  document.getElementById('btn-redo').addEventListener('click', redo);
+
+  // ---------------- modo leitura ----------------
+  function setReadOnly(v){
+    readOnly = v;
+    if(readOnly) closeEdgeEditor();
+    document.body.classList.toggle('read-only', readOnly);
+    const btn = document.getElementById('btn-readonly');
+    btn.textContent = readOnly ? '🔓 editar' : '🔒 modo leitura';
+    btn.classList.toggle('primary', readOnly);
+    document.getElementById('add-entity-btn').disabled = readOnly;
+    document.getElementById('btn-load').disabled = readOnly;
+    document.getElementById('btn-import-cypher').disabled = readOnly;
+    document.getElementById('btn-new-group').disabled = readOnly;
+    render();
+  }
+  document.getElementById('btn-readonly').addEventListener('click', () => setReadOnly(!readOnly));
+  document.addEventListener('focusin', (ev) => {
+    if(readOnly && ev.target.matches && ev.target.matches('input:not(#load-input), textarea') && ev.target.id !== 'load-input'){
+      ev.target.blur();
+    }
+  });
+
+  // ---------------- atalhos de teclado ----------------
+  document.addEventListener('keydown', (ev) => {
+    if(document.getElementById('confirm-modal').classList.contains('open')) return;
+    const tag = document.activeElement && document.activeElement.tagName;
+    const inEditable = tag === 'INPUT' || tag === 'TEXTAREA';
+    const mod = ev.ctrlKey || ev.metaKey;
+    if(mod && !ev.shiftKey && ev.key.toLowerCase() === 'z'){
+      if(inEditable) return;
+      ev.preventDefault(); undo();
+    } else if(mod && (ev.key.toLowerCase() === 'y' || (ev.shiftKey && ev.key.toLowerCase() === 'z'))){
+      if(inEditable) return;
+      ev.preventDefault(); redo();
+    } else if(mod && ev.key.toLowerCase() === 's'){
+      ev.preventDefault(); saveGraph();
+    } else if(!inEditable && !readOnly && (ev.key === 'Delete' || ev.key === 'Backspace')){
+      const selected = cy.$('node:selected');
+      if(selected.length){
+        ev.preventDefault();
+        const ids = new Set(selected.map(n => n.id()));
+        const names = selected.map(n => { const e = entities.find(x => x.id === n.id()); return e ? e.name : n.id(); });
+        const msg = names.length === 1 ? `Remover a entidade "${names[0]}"?` : `Remover ${names.length} entidades (${names.join(', ')})?`;
+        confirmAction(msg, () => {
+          entities = entities.filter(e => !ids.has(e.id));
+          render();
+        });
+      }
+    } else if(ev.key === 'Escape' && editingRelId){
+      closeEdgeEditor();
+    }
+  });
+
+  // ---------------- redimensionar painéis ----------------
+  (function(){
+    const mainEl = document.querySelector('main');
+    const entitiesPane = document.getElementById('entities-pane');
+    const resizer = document.getElementById('pane-resizer');
+    const isRow = () => window.matchMedia('(max-width:820px)').matches;
+    let dragging = false;
+    let lastIsRow = isRow();
+
+    function applyDrag(clientX, clientY){
+      const rect = mainEl.getBoundingClientRect();
+      if(isRow()){
+        let h = clientY - rect.top;
+        h = Math.max(120, Math.min(rect.height - 120, h));
+        entitiesPane.style.height = h + 'px';
+        entitiesPane.style.width = '';
+      } else {
+        let w = clientX - rect.left;
+        w = Math.max(240, Math.min(rect.width - 240, w));
+        entitiesPane.style.width = w + 'px';
+        entitiesPane.style.height = '';
+      }
+      cy.resize();
+    }
+
+    function startDrag(){
+      dragging = true;
+      resizer.classList.add('dragging');
+      document.body.style.userSelect = 'none';
+    }
+    function stopDrag(){
+      if(!dragging) return;
+      dragging = false;
+      resizer.classList.remove('dragging');
+      document.body.style.userSelect = '';
+    }
+
+    resizer.addEventListener('mousedown', startDrag);
+    window.addEventListener('mousemove', (ev) => { if(dragging) applyDrag(ev.clientX, ev.clientY); });
+    window.addEventListener('mouseup', stopDrag);
+
+    resizer.addEventListener('touchstart', () => startDrag(), { passive:true });
+    window.addEventListener('touchmove', (ev) => {
+      if(!dragging || !ev.touches[0]) return;
+      applyDrag(ev.touches[0].clientX, ev.touches[0].clientY);
+    }, { passive:true });
+    window.addEventListener('touchend', stopDrag);
+
+    window.addEventListener('resize', () => {
+      const nowRow = isRow();
+      if(nowRow !== lastIsRow){
+        entitiesPane.style.width = '';
+        entitiesPane.style.height = '';
+        lastIsRow = nowRow;
+      }
+      cy.resize();
+    });
+  })();
+
+  render();
+  runLayout();
+})();
+</script>
+</body>
+</html>
